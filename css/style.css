@@ -1,0 +1,330 @@
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+/* ==================================== */
+/* 👾 ESTILOS GERAIS */
+/* ==================================== */
+body {
+    margin: 0;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background-color: #1a0a20; /* Fundo escuro */
+    font-family: 'Press Start 2P', cursive;
+    color: #e0e0e0;
+    
+    /* Aplica o cursor de mira globalmente */
+    cursor: url('../assets/mira.png') 16 16, crosshair;
+}
+
+#game-container {
+    position: relative;
+    width: 800px;
+    height: 600px;
+    border: 2px solid #5a1e80; /* Borda roxa */
+    box-shadow: 0 0 20px rgba(188, 52, 235, 0.5); /* Sombra neon */
+    overflow: hidden;
+    background-color: #000;
+}
+
+/* === Modificador para transições suaves === */
+.hidden {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+/* === Canvas principal do jogo === */
+#gameCanvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    
+    /* Começa escondido, o JS define a opacidade para 1 */
+    opacity: 0;
+    transition: opacity 0.5s ease;
+    
+    z-index: 5;
+}
+
+/* Classe para exibir o Canvas (adicionada por JS) */
+#gameCanvas.game-visible {
+    opacity: 1;
+}
+
+
+/* ==================================== */
+/* 📜 ESTILOS DO MENU PRINCIPAL */
+/* ==================================== */
+.menu-screen {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    
+    /* Centraliza o conteúdo do menu */
+    justify-content: center;
+    
+    align-items: center;
+    
+    /* Overlay semi-transparente */
+    background-color: rgba(0, 0, 0, 0.7);
+    z-index: 10;
+    text-align: center;
+    
+    /* Transição suave de visibilidade */
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.5s ease, visibility 0.5s ease;
+    pointer-events: auto; /* Permite interação */
+    
+    /* Cursor herdado do body */
+}
+
+/* Título do Jogo (Neon) */
+.game-title {
+    font-size: 3.5em;
+    color: #bc34eb; /* Roxo Vibrante */
+    text-shadow: 0 0 10px #7b00ff, 0 0 20px #7b00ff; /* Efeito neon */
+    margin-bottom: 40px;
+    animation: pulse 2s infinite alternate;
+    position: relative;
+    z-index: 15;
+}
+
+@keyframes pulse {
+    from { transform: scale(1); opacity: 1; }
+    to { transform: scale(1.05); opacity: 0.8; }
+}
+
+/* Container dos Botões */
+.menu-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 10px; /* Espaçamento entre botões */
+    margin-top: 20px;
+    
+    position: relative;
+    z-index: 15;
+}
+
+/* === Estilo base do botão (Menu Principal) === */
+.menu-button {
+    background-color: #3a005c; /* Fundo */
+    color: #b0f249; /* Texto Verde Neon */
+    border: 2px solid #7b00ff;
+    padding: 15px 30px;
+    font-size: 1.2em;
+    
+    /* Cursor herdado */
+    
+    transition: background-color 0.3s, color 0.3s, transform 0.2s, box-shadow 0.3s; /* Adicionei box-shadow na transição */
+    box-shadow: 0 0 5px rgba(188, 52, 235, 0.7);
+    outline: none;
+    font-family: 'Press Start 2P', cursive;
+    text-transform: uppercase;
+}
+
+.menu-button:hover {
+    background-color: #5a1e80;
+    color: #e6ffb3;
+    transform: scale(1.05);
+    box-shadow: 0 0 15px rgba(188, 52, 235, 1);
+}
+
+.menu-button:active {
+    transform: scale(1.0);
+}
+
+/* Fundo do Menu (Imagem de Cena) */
+.menu-background-elements {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    
+    background-image: url('../assets/cemiterio_base.png');
+    background-size: cover;
+    background-repeat: no-repeat;
+    background-position: center bottom;
+    
+    z-index: 8;
+    opacity: 0.8;
+}
+
+/* ----------------------------------------------------
+ * ESTILOS DE TELAS DE RESULTADO
+ * ----------------------------------------------------
+ */
+
+/* Telas Secundárias (Game Over/Fase) - Sobrescreve apenas o fundo do menu-screen */
+#gameOverScreen.menu-screen,
+#phaseCompleteScreen.menu-screen {
+    background-color: rgba(0, 0, 0, 0.9); /* Fundo mais escuro */
+}
+
+.game-over-title {
+    font-size: 2.5em;
+    color: #ff3333; /* Vermelho */
+    text-shadow: 0 0 10px #ff3333;
+    animation: none;
+}
+
+.phase-title {
+    font-size: 1.8em;
+    color: #b0f249; /* Verde Neon */
+    text-shadow: 0 0 8px #b0f249;
+}
+
+.final-score-text {
+    font-size: 1.1em;
+    margin-top: 20px;
+    color: #e0e0e0;
+}
+
+.score-display {
+    font-size: 3em;
+    margin-top: 10px;
+    color: #bc34eb;
+    text-shadow: 0 0 10px #bc34eb;
+}
+
+/* Botão para Voltar (Menus Secundários) */
+.back-button {
+    margin-top: 30px;
+    /* !important REMOVIDO */
+    background-color: #444; 
+    border-color: #aaa;
+    color: #aaa;
+    box-shadow: none;
+    /* Cursor herdado */
+}
+.back-button:hover {
+    background-color: #666;
+    box-shadow: 0 0 5px #aaa;
+}
+
+
+/* ----------------------------------------------------
+ * TEXTOS DE HISTÓRIA E CRÉDITOS (Efeito Máquina de Escrever)
+ * ----------------------------------------------------
+ */
+#history-screen,
+#credits-screen {
+    padding-top: 50px;
+    justify-content: flex-start;
+    overflow-y: auto;
+    padding-bottom: 30px;
+}
+
+/* Título de História/Créditos */
+#history-screen h2,
+#credits-screen h2 {
+    font-size: 2em;
+    color: #bc34eb;
+    text-shadow: 0 0 8px #7b00ff;
+    margin-bottom: 40px;
+    margin-top: 0;
+}
+
+.history-text {
+    width: 90%;
+    max-width: 600px;
+    font-family: 'Press Start 2P', cursive;
+    font-size: 0.7em;
+    line-height: 1.8;
+    
+    /* Alinhamento do texto */
+    text-align: left;
+    
+    /* Cursor herdado, use default se não for interativo */
+    cursor: default; 
+    
+    border-right: 3px solid rgba(255, 255, 255, 0.75);
+    animation: blink-cursor 0.75s step-end infinite;
+    padding-right: 5px;
+    margin-bottom: 40px;
+    overflow: hidden;
+}
+
+/* Centraliza o texto dos Créditos */
+#creditsText {
+    text-align: center !important;
+}
+
+
+.cursor-finished {
+    border-right: none;
+}
+
+/* Animação do Cursor Piscar */
+@keyframes blink-cursor {
+    from, to { border-color: transparent }
+    50% { border-color: rgba(255, 255, 255, 0.75); }
+}
+
+/* ==================================== */
+/* 🏠 UI DE JOGO (BOTÃO MENU E PLACAR) */
+/* ==================================== */
+
+/* Container do Botão Menu (Canto Superior Direito) */
+#game-ui-controls {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 1000;
+    transition: opacity 0.5s ease;
+}
+
+/* Estilo do Botão MENU */
+#homeButton {
+    padding: 10px 15px;
+    font-family: 'Press Start 2P', cursive;
+    font-size: 14px;
+    text-transform: uppercase;
+    
+    /* Estilo Neon Roxo */
+    color: #bc34eb;
+    background-color: rgba(58, 0, 92, 0.8);
+    border: 2px solid #7b00ff;
+    border-radius: 4px;
+    
+    /* Cursor herdado */
+    
+    text-shadow: 0 0 5px #bc34eb;
+    box-shadow: 0 0 8px rgba(188, 52, 235, 0.9);
+    transition: background-color 0.3s, box-shadow 0.3s, transform 0.1s;
+    outline: none;
+}
+
+/* Efeito Hover */
+#homeButton:hover {
+    background-color: #5a1e80;
+    color: #e6ffb3;
+    box-shadow: 0 0 15px rgba(188, 52, 235, 1);
+    transform: scale(1.05);
+}
+
+/* Efeito Click */
+#homeButton:active {
+    transform: scale(1.0);
+}
+
+/* Placar do Jogo (Canto Superior Esquerdo) */
+#game-score-ui {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 1000;
+    text-align: left;
+}
+
+#game-score-ui p {
+    margin: 5px 0; /* Espaçamento de texto */
+    font-size: 1.1em;
+}

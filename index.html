@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>O Caçador da Meia Noite</title>
+    <link rel="stylesheet" href="css/style.css"> 
+</head>
+<body>
+    <div id="game-container">
+        
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+        <div id="game-ui-controls" class="hidden">
+            <button id="homeButton" class="ui-button">MENU</button>
+        </div>
+        
+        <div id="main-menu" class="menu-screen">
+            <div class="menu-background-elements"></div> 
+            <h1 class="game-title">O Caçador da Meia Noite</h1>
+            <div class="menu-buttons">
+                <button id="startButton" class="menu-button">INICIAR JOGO</button>
+                <button id="historyButton" class="menu-button">HISTÓRIA</button> 
+                <button id="creditsButton" class="menu-button">CRÉDITOS</button>
+            </div>
+        </div>
+        
+        <div id="history-screen" class="menu-screen hidden"> 
+            <h2>HISTÓRIA</h2> 
+            <p id="historyText" class="history-text"></p>
+            <div class="menu-buttons">
+                <button id="historyBack" class="menu-button back-button">VOLTAR</button>
+            </div>
+        </div>
+
+        <div id="credits-screen" class="menu-screen hidden">
+            <h2>CRÉDITOS</h2> 
+            <p id="creditsText" class="history-text"></p>
+            <div class="menu-buttons">
+                <button id="creditsBack" class="menu-button back-button">VOLTAR</button>
+            </div>
+        </div>
+
+        <div id="gameOverScreen" class="menu-screen hidden">
+            <h2 class="game-over-title">VOCÊ MORREU</h2>
+            <p class="final-score-text">Sua Pontuação:</p>
+            <p id="finalScore" class="score-display">0</p>
+            <div class="menu-buttons">
+                <button id="restartButton" class="menu-button">TENTAR NOVAMENTE</button>
+                <button id="mainMenuButton" class="menu-button back-button">MENU PRINCIPAL</button>
+            </div>
+        </div>
+        
+        <div id="phaseCompleteScreen" class="menu-screen hidden">
+            <h2 class="phase-title">FASE CONCLUÍDA!</h2>
+            <p id="phaseConquestPhrase" class="final-score-text"></p>
+            <p class="final-score-text">Pontuação: <span id="phaseScoreDisplay">0</span></p>
+            <div class="menu-buttons">
+                <button id="nextPhaseButton" class="menu-button">PRÓXIMA FASE</button>
+                <button id="phaseMainMenuButton" class="menu-button back-button">MENU PRINCIPAL</button>
+            </div>
+        </div>
+
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+
+            // 1. CAPTURA DE ELEMENTOS DOM
+            // Telas e Containers
+            const mainMenu = document.getElementById('main-menu');
+            const gameCanvas = document.getElementById('gameCanvas');
+            const historyScreen = document.getElementById('history-screen');
+            const creditsScreen = document.getElementById('credits-screen');
+            const gameOverScreen = document.getElementById('gameOverScreen');
+            const phaseCompleteScreen = document.getElementById('phaseCompleteScreen');
+            const gameUIControls = document.getElementById('game-ui-controls'); 
+            
+            // Botões do Menu Principal
+            const startButton = document.getElementById('startButton');
+            const historyButton = document.getElementById('historyButton');
+            const creditsButton = document.getElementById('creditsButton');
+            
+            // Botões de Voltar
+            const historyBack = document.getElementById('historyBack');
+            const creditsBack = document.getElementById('creditsBack');
+            
+            // Elementos de Fim de Jogo / Game Over
+            const finalScoreDisplay = document.getElementById('finalScore');
+            const restartButton = document.getElementById('restartButton');
+            const mainMenuButton = document.getElementById('mainMenuButton');
+
+            // Elementos de Fase Concluída
+            const nextPhaseButton = document.getElementById('nextPhaseButton');
+            const phaseMainMenuButton = document.getElementById('phaseMainMenuButton');
+            const phaseConquestPhrase = document.getElementById('phaseConquestPhrase');
+            const phaseScoreDisplay = document.getElementById('phaseScoreDisplay');
+
+            // Elementos de Texto
+            const historyText = document.getElementById('historyText');
+            const creditsText = document.getElementById('creditsText'); 
+            const homeButton = document.getElementById('homeButton'); 
+            
+            // Configuração do Canvas
+            gameCanvas.width = 800;
+            gameCanvas.height = 600;
+            const ctx = gameCanvas.getContext('2d');
+            
+            // Variáveis de Estado do Jogo
+            let gameRunning = false;
+            let entities = []; // Zumbis
+            let particles = []; // Efeitos de tiro
+            let score = 0;
+            let lives = 3; 
+            let lastTime = 0;
+            let spawnIntervalId; // ID do timer de spawn
+            
+            // Variáveis de Fase e Tempo
+            let currentPhase = 1;
+            let phaseScoreStart = 0; // Pontuação no início da fase
+            let currentSpawnRate = 3000;
+            let timeLeft = 0;
+            let phaseTimerId;
+
+            // Constantes de Perspectiva (Linhas de profundidade)
+            const BASE_FRONT_Y = gameCanvas.height;           
+            const BASE_BACK_Y = gameCanvas.height * 0.9;   
+            const ZOMBIE_MAX_SCALE = 3.0;                      
+            const ZOMBIE_MIN_SCALE = 1.2;                      
+            const SPAWN_Y = BASE_BACK_Y;                       
+            
+            // Configurações de Dificuldade por Fase
+            const PHASE_SETTINGS = {
+                1: {
+                    timeLimit: 25, 
+                    speed: 0.1, 
+                    spawnRate: 3000,
+                    toughZombieChance: 0, 
+                    phrase: "Seus instintos estão afiados. Avance para a próxima escuridão."
+                },
+                2: {
+                    timeLimit: 30, 
+                    speed: 0.25, 
+                    spawnRate: 1500,
+                    toughZombieChance: 50, 
+                    phrase: "A noite é sua aliada. Mais zumbis cairão!"
+                },
+                3: {
+                    timeLimit: 35, 
+                    speed: 0.35,  
+                    spawnRate: 800,   
+                    toughZombieChance: 75, 
+                    phrase: "O SANGUE SECA NA LÂMINA. A CIDADE ESTÁ SEGURA. VOCÊ É O MESTRE DA MEIA-NOITE!" 
+                }
+            };
+
+
+            const stars = []; // Array para as estrelas do fundo
+            const numStars = 50; 
+
+            // Textos Digitáveis (História e Créditos)
+            const LORE_TEXT = "Há muito tempo, uma poderosa bruxa casou-se com um humilde coveiro, e juntos viveram próximos ao cemitério onde ele trabalhava. A paz do casal, porém, foi destruída quando o coveiro quebrou seus votos conjugais. Tomada pela fúria, a bruxa lançou uma maldição sobre o cemitério: todas as noites, à meia-noite, os mortos se levantam como zumbis famintos em busca da cidade. Como castigo, o coveiro foi condenado a enfrentá-los noite após noite, lutando para impedir sua fuga e expiar a própria culpa, enquanto aguarda o fim da maldição.";
+            
+            const CREDITS_TEXT_DIGITAVEL = 
+`DESENVOLVIMENTO E ARTE: 
+
+Ana Paula Gonçalves
+Arthur Fernandes
+Frederico Carvalho
+Lucas Gabriel Teixeira
+Lucas Humberto de Moura
+Pablo dos Santos
+Yuri Queiroz
+
+CURSO: ANALISE E DESENVOLVIMENTO DE SISTEMAS`;
+            
+            const CREDITS_TEXT_FINAL = 
+`<div style="font-size: 1.2em; color: #FFA500; text-shadow: 0 0 5px #FF8C00, 0 0 10px #FF8C00; margin-top: 10px;">
+    UNICEPLAC
+</div>`;
+
+            // Variáveis do Efeito Máquina de Escrever
+            let typeWriterTimeout; 
+            let typeWriterIndex = 0;
+            let typeWriterTargetElement; 
+            let typeWriterContent; 
+            const TYPE_SPEED = 100; // Velocidade de digitação (ms)
+
+            // 2. CARREGAMENTO DE ASSETS (Imagens e Áudios)
+            
+            function initializeStars() {
+                // Cria as posições iniciais das estrelas no fundo
+                for (let i = 0; i < numStars; i++) {
+                    stars.push({
+                        x: Math.random() * gameCanvas.width,
+                        y: Math.random() * (BASE_BACK_Y), 
+                        color: (i % 5 === 0) ? '#FFFF99' : '#FFFFFF', 
+                        size: 2
+                    });
+                }
+            }
+
+            const cemeteryBase = new Image();
+            // CORREÇÃO AQUI também! Caminho para assets: 'assets/'
+            cemeteryBase.src = 'assets/cemiterio_base.png'; // Imagem de fundo 
+
+            const zombieSprite = new Image();
+            zombieSprite.src = 'assets/zombie_walk_spritesheet.png'; 
+            zombieSprite.addEventListener('error', () => {
+                console.error("ERRO CRÍTICO: Arquivo de sprite do zumbi não encontrado.");
+            });
+
+            const heartFull = new Image();
+            heartFull.src = 'assets/heart_full.png'; // Ícone de Vida
+            heartFull.addEventListener('error', () => {
+                console.warn("Aviso: Ícone de vida não encontrado. Usando fallback de texto.");
+            });
+
+            const shootSound = new Audio('assets/tiro.mp3'); // Som de tiro
+            shootSound.volume = 0.6; 
+            shootSound.addEventListener('error', () => {
+                console.warn("Aviso: Arquivo de áudio (tiro.mp3) não encontrado.");
+            });
+
+            const zombieGrowlSound = new Audio('assets/zombie_growl.mp3'); // Som do zumbi
+            zombieGrowlSound.volume = 0.3; 
+            zombieGrowlSound.addEventListener('error', () => {
+                console.warn("Aviso: Arquivo de áudio (zombie_growl.mp3) não encontrado.");
+            });
+
+            const backgroundMusic = new Audio('assets/musica_fundo.mp3'); // Música de fundo
+            backgroundMusic.loop = true; 
+            backgroundMusic.volume = 0.6; 
+            backgroundMusic.addEventListener('error', () => {
+                console.error("Aviso: Arquivo de áudio (musica_fundo.mp3) não encontrado. Música não será reproduzida.");
+            });
+
+            // 3. CLASSE ZOMBIE 
+
+            class Zombie {
+                constructor(x, y) {
+                    // Dimensões do frame no spritesheet
+                    this.frameWidth = 50; 
+                    this.frameHeight = 75; 
+                    this.points = 10;
+
+                    // Lógica de Zumbi Resistente (2 vidas)
+                    const isTough = Math.random() * 100 < PHASE_SETTINGS[currentPhase].toughZombieChance;
+                    this.maxHealth = isTough ? 2 : 1;
+                    this.currentHealth = this.maxHealth;
+                    
+                    // Configurações de tamanho e posição
+                    this.width = this.frameWidth; 
+                    this.height = this.frameHeight; 
+                    this.spawnX = x;
+                    this.spawnY = y; 
+                    this.currentY = this.spawnY;            
+                    this.isAlive = true;
+                    
+                    // Cálculo da velocidade com variações de fase
+                    let baseSpeed = PHASE_SETTINGS[currentPhase].speed;
+                    if (currentPhase === 3 && !isTough) {
+                        this.moveSpeed = baseSpeed + (Math.random() * 0.3 - 0.15); 
+                        this.moveSpeed = Math.max(0.15, this.moveSpeed); 
+                    } else {
+                        this.moveSpeed = baseSpeed;
+                    }
+
+                    // Variáveis de Animação
+                    this.state = 'MOVING'; 
+                    this.frameIndex = 0;             
+                    this.animationTimer = 0;             
+                    this.framesPerSecond = 8;        
+                    
+                    // Mapeamento de Frames do Spritesheet
+                    this.framesPerState = {
+                        'RISING': 3,    
+                        'MOVING': 3,    
+                        'DYING': 4      
+                    };
+                    this.frameOffset = {
+                        'RISING': 0, 
+                        'MOVING': 3, 
+                        'DYING': 6   
+                    };
+                    this.riseProgress = 1; 
+                    
+                    // Escala de Perspectiva
+                    this.scale = ZOMBIE_MIN_SCALE; 
+                    this.drawWidth = this.frameWidth * this.scale;
+                    this.drawHeight = this.frameHeight * this.scale;
+                }
+
+                draw() {
+                    if (!this.isAlive) return;
+                    
+                    // Centraliza o desenho
+                    const drawX = this.spawnX - (this.drawWidth / 2); 
+                    const drawY = this.currentY;
+
+                    // Indicador de zumbi ferido
+                    if (this.maxHealth > 1 && this.currentHealth === 1) {
+                        ctx.fillStyle = 'rgba(255, 0, 0, 0.4)'; 
+                        ctx.fillRect(drawX, drawY - this.drawHeight, this.drawWidth, this.drawHeight);
+                    }
+
+                    // Desenha o sprite do zumbi
+                    if (zombieSprite.complete && zombieSprite.naturalWidth !== 0) {
+                        const spriteFrameIndex = this.frameOffset[this.state] + this.frameIndex;
+                        const sourceX = spriteFrameIndex * this.frameWidth; 
+                        
+                        ctx.drawImage(
+                            zombieSprite, 
+                            sourceX, 0,                      
+                            this.frameWidth, this.frameHeight,       
+                            drawX, drawY - this.drawHeight,       
+                            this.drawWidth, this.drawHeight       
+                        );
+                    } else {
+                        // Fallback: Retângulo de cor
+                        ctx.fillStyle = '#B0F249'; 
+                        ctx.fillRect(drawX, drawY - this.drawHeight, this.drawWidth, this.drawHeight);
+                        ctx.strokeStyle = '#5A1E80'; 
+                        ctx.lineWidth = 3 * this.scale; 
+                        ctx.strokeRect(drawX, drawY - this.drawHeight, this.drawWidth, this.drawHeight);
+                    }
+                }
+                
+                update() {
+                    if (!this.isAlive) return;
+                    
+                    // Atualiza o frame de animação
+                    this.animationTimer++;
+                    if (this.animationTimer >= (60 / this.framesPerSecond)) { 
+                        this.animationTimer = 0;
+                        this.frameIndex++;
+                        
+                        if (this.frameIndex >= this.framesPerState[this.state]) {
+                            
+                            if (this.state === 'MOVING') {
+                                this.frameIndex = 0; 
+                            } else if (this.state === 'DYING') {
+                                this.isAlive = false; // Remove o zumbi morto
+                                return; 
+                            }
+                        }
+                    }
+                    
+                    // Atualiza a posição (movimento em profundidade)
+                    this.currentY += this.moveSpeed; 
+                    
+                    // Recálculo da Escala (Perspectiva)
+                    const yRange = BASE_FRONT_Y - BASE_BACK_Y;
+                    const normalizedY = Math.min(Math.max(this.currentY - BASE_BACK_Y, 0) / yRange, 1);
+                    const scaleRange = ZOMBIE_MAX_SCALE - ZOMBIE_MIN_SCALE;
+                    this.scale = ZOMBIE_MIN_SCALE + (normalizedY * scaleRange);
+                    
+                    this.drawWidth = this.frameWidth * this.scale;
+                    this.drawHeight = this.frameHeight * this.scale;
+                }
+
+                isHit(clickX, clickY) {
+                    if (this.state === 'DYING') return false; 
+                    
+                    // Hitbox reduzida para o corpo
+                    const HITBOX_HEIGHT = this.drawHeight * 0.8; 
+                    const collisionY = this.currentY - this.drawHeight + (this.drawHeight * 0.1); 
+                    
+                    // Posição centralizada para o hitbox
+                    const collisionX = this.spawnX - (this.drawWidth / 2); 
+                    
+                    if (clickX >= collisionX && clickX <= collisionX + this.drawWidth &&
+                        clickY >= collisionY && clickY <= collisionY + HITBOX_HEIGHT) {
+
+                        this.currentHealth--; 
+
+                        if (this.currentHealth <= 0) {
+                            this.state = 'DYING'; // Morte
+                            this.frameIndex = 0; 
+                            return true; 
+                        }
+                        return 'HIT'; // Atingido (mas não morto)
+                    }
+                    return false; 
+                }
+            }
+            
+            // 4. LÓGICA DO JOGO (Partículas, Spawn e Loop Principal)
+
+            // Classe para o efeito de tiro (partícula)
+            class Particle {
+                constructor(x, y) {
+                    this.x = x;
+                    this.y = y;
+                    this.radius = 5; 
+                    this.maxRadius = 15; 
+                    this.color = 'rgba(255, 255, 255, 0.8)'; 
+                    this.life = 60; // Duração em frames
+                    this.maxLife = 60;
+                    this.isAlive = true;
+                }
+
+                draw() {
+                    if (!this.isAlive) return;
+                    ctx.beginPath();
+                    // Fade out com a vida
+                    ctx.fillStyle = `rgba(255, 255, 255, ${this.life / this.maxLife})`; 
+                    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                update() {
+                    this.life--;
+                    this.radius += 1.5; // Expande
+                    if (this.life <= 0 || this.radius >= this.maxRadius) {
+                        this.isAlive = false;
+                    }
+                }
+            }
+            
+            // Cria um novo zumbi em uma posição X aleatória na linha de horizonte (SPAWN_Y)
+            function spawnZombie() {
+                if (gameRunning) {
+                    const minX = 150; 
+                    const maxX = gameCanvas.width - 150;
+                    const randomX = Math.random() * (maxX - minX) + minX;
+                    
+                    const newZombie = new Zombie(randomX, SPAWN_Y); 
+                    entities.push(newZombie);
+                    
+                    // Toca o som do zumbi
+                    if (zombieGrowlSound.readyState >= 2) {
+                        const growlClone = zombieGrowlSound.cloneNode(true);
+                        growlClone.volume = zombieGrowlSound.volume; 
+                        growlClone.play().catch(e => {}); 
+                    }
+                }
+            }
+
+            // Inicia o intervalo de spawn
+            function startSpawning() {
+                if (spawnIntervalId) clearInterval(spawnIntervalId);
+                
+                currentSpawnRate = PHASE_SETTINGS[currentPhase].spawnRate;
+                spawnZombie(); 
+                spawnIntervalId = setInterval(spawnZombie, currentSpawnRate); 
+            }
+            
+            // Inicia o timer da fase
+            function startPhaseTimer() {
+                if (phaseTimerId) clearInterval(phaseTimerId);
+
+                timeLeft = PHASE_SETTINGS[currentPhase].timeLimit;
+                
+                phaseTimerId = setInterval(() => {
+                    if (!gameRunning) {
+                        clearInterval(phaseTimerId);
+                        return;
+                    }
+                    
+                    timeLeft--;
+                    
+                    if (timeLeft <= 0) {
+                        clearInterval(phaseTimerId);
+                        checkPhaseComplete();
+                    }
+                }, 1000);
+            }
+
+            // Verifica se a fase foi completada (tempo esgotado)
+            function checkPhaseComplete() {
+                gameRunning = false;
+                stopGameIntervals();
+                
+                backgroundMusic.pause();
+
+                // Se for a última fase, vai para a tela de Vitória
+                if (currentPhase === Object.keys(PHASE_SETTINGS).length) {
+                    showGameOverScreen(true); 
+                    return;
+                }
+
+                // Exibe a tela de Fase Concluída
+                const pointsThisPhase = score - phaseScoreStart;
+                phaseConquestPhrase.textContent = PHASE_SETTINGS[currentPhase].phrase;
+                phaseScoreDisplay.textContent = pointsThisPhase; 
+                
+                gameCanvas.classList.remove('game-visible'); 
+                gameUIControls.classList.add('hidden'); 
+                phaseCompleteScreen.classList.remove('hidden');
+            }
+
+            // Desenha o fundo (céu, estrelas, lua e cenário)
+            function drawBackground() {
+                ctx.fillStyle = '#0a0a20';
+                ctx.fillRect(0, 0, gameCanvas.width, gameCanvas.height);
+                ctx.shadowBlur = 0; 
+                
+                // Desenha Estrelas
+                stars.forEach(star => {
+                    ctx.fillStyle = star.color;
+                    ctx.fillRect(star.x, star.y, star.size, star.size);
+                });
+                
+                // Desenha a Lua (com brilho)
+                const moonX = gameCanvas.width - 150;
+                const moonY = 100;
+                const moonRadius = 60;
+                ctx.shadowColor = '#8a2be2'; 
+                ctx.shadowBlur = 20;
+                ctx.fillStyle = '#fefee8';
+                ctx.beginPath();
+                ctx.arc(moonX, moonY, moonRadius * 0.9, 0, Math.PI * 2, true);
+                ctx.fill();
+                ctx.shadowBlur = 0; 
+                
+                // Desenha o cenário (cemitério)
+                if (cemeteryBase.complete) { 
+                    ctx.drawImage(cemeteryBase, 
+                                0, 
+                                gameCanvas.height - cemeteryBase.height, 
+                                gameCanvas.width, 
+                                cemeteryBase.height);
+                }
+            }
+
+
+            // LOOP PRINCIPAL DO JOGO (gameLoop)
+            function gameLoop(timestamp) {
+                if (!gameRunning) return; 
+
+                const deltaTime = timestamp - lastTime;
+                lastTime = timestamp;
+
+                drawBackground(); 
+                
+                // 1. Atualiza a lógica dos Zumbis
+                for (let i = entities.length - 1; i >= 0; i--) {
+                    const entity = entities[i];
+                    entity.update();
+                    
+                    // Zumbi atinge a cidade (perda de vida) ou morre
+                    if (!entity.isAlive || 
+                        (entity.currentY > BASE_FRONT_Y)) { 
+                        
+                        if (entity.state !== 'DYING' && entity.currentY > BASE_FRONT_Y) {
+                            lives--; 
+                            if (lives <= 0) {
+                                gameRunning = false; 
+                                showGameOverScreen(false); // Game Over por vidas
+                                return; 
+                            }
+                        }
+                        
+                        entities.splice(i, 1); 
+                        continue; 
+                    }
+                }
+                
+                // 2. Classifica para Perspectiva (desenha os de trás primeiro)
+                entities.sort((a, b) => a.currentY - b.currentY);
+
+                // 3. Desenha Zumbis
+                for (const entity of entities) {
+                    entity.draw();
+                }
+
+                // 4. Atualiza e Desenha Partículas
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const particle = particles[i];
+                    particle.update();
+                    particle.draw();
+
+                    if (!particle.isAlive) {
+                        particles.splice(i, 1);
+                    }
+                }
+
+                // 5. Desenha a UI (Fase, Pontos, Vidas)
+                ctx.font = '24px "Press Start 2P"'; 
+                ctx.textAlign = 'left';
+
+                // UI Fase e Pontos
+                ctx.fillStyle = '#FFFF00'; 
+                ctx.shadowColor = '#ffff00';
+                ctx.shadowBlur = 8;
+                ctx.fillText(`FASE: ${currentPhase}`, 20, 30); 
+                
+                ctx.fillStyle = '#FFFFFF';
+                ctx.shadowColor = '#ffffff';
+                ctx.shadowBlur = 5;
+                ctx.fillText(`PONTOS: ${score}`, 20, 60);
+
+                ctx.shadowBlur = 0;
+                
+                // UI Vidas (Corações)
+                ctx.textAlign = 'right';
+                const HEART_SIZE = 50; 
+                const MARGIN = 10; 
+                const START_X = gameCanvas.width - MARGIN;
+                const START_Y = gameCanvas.height - MARGIN - HEART_SIZE + 5; 
+
+                if (heartFull.complete && heartFull.naturalWidth !== 0) {
+                    for (let i = 0; i < lives; i++) {
+                        const x = START_X - (HEART_SIZE * (i + 1)) - (MARGIN * i) - 5; 
+                        ctx.drawImage(heartFull, x, START_Y, HEART_SIZE, HEART_SIZE);
+                    }
+                } else {
+                    // Fallback de texto para vidas
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillText(`VIDAS: ${lives}`, START_X, gameCanvas.height - 20); 
+                }
+                
+                // Continua o loop
+                if (gameRunning) {
+                    requestAnimationFrame(gameLoop); 
+                }
+            }
+
+            // ----------------------------------------------------------
+            // 5. FUNÇÕES DE TRANSIÇÃO E LÓGICA DE TEXTO
+            // ----------------------------------------------------------
+            
+            // Para timers de jogo (spawn e fase)
+            function stopGameIntervals() {
+                if (spawnIntervalId) clearInterval(spawnIntervalId);
+                if (phaseTimerId) clearInterval(phaseTimerId);
+                spawnIntervalId = null;
+                phaseTimerId = null;
+            }
+
+            // Efeito Máquina de Escrever
+            function typeWriter() {
+                if (typeWriterIndex < typeWriterContent.length) {
+                    let char = typeWriterContent.charAt(typeWriterIndex);
+                    
+                    // Converte '\n' em <br>
+                    if (char === '\n') {
+                        typeWriterTargetElement.innerHTML += '<br>';
+                    } else {
+                        typeWriterTargetElement.innerHTML += char; 
+                    }
+                    
+                    typeWriterIndex++;
+                    typeWriterTimeout = setTimeout(typeWriter, TYPE_SPEED);
+                } else {
+                    typeWriterTargetElement.classList.add('cursor-finished'); 
+                    
+                    // Anexa o final dos créditos após a digitação
+                    if (typeWriterTargetElement.id === 'creditsText') {
+                        typeWriterTargetElement.innerHTML += '<br><br><br>'; 
+                        typeWriterTargetElement.innerHTML += CREDITS_TEXT_FINAL;
+                    }
+                }
+            }
+            
+            // Inicia um novo jogo (resetando tudo)
+            function startNewGame() {
+                currentPhase = 1;
+                phaseScoreStart = 0;
+                score = 0; 
+                lives = 3;
+                startGame();
+            }
+
+            // Inicia o ciclo de jogo (após menu/fase concluída)
+            function startGame() {
+                entities = []; 
+                particles = []; 
+                
+                backgroundMusic.pause();
+
+                // Esconde todas as telas de menu
+                mainMenu.classList.add('hidden');
+                gameOverScreen.classList.add('hidden'); 
+                phaseCompleteScreen.classList.add('hidden'); 
+                historyScreen.classList.add('hidden'); 
+                creditsScreen.classList.add('hidden'); 
+                
+                // Exibe o Canvas e a UI do jogo
+                gameCanvas.classList.add('game-visible'); 
+                gameUIControls.classList.remove('hidden'); 
+                gameRunning = true;
+
+                startSpawning();
+                startPhaseTimer(); 
+                
+                lastTime = performance.now();
+                requestAnimationFrame(gameLoop);
+
+                // Toca a música de fundo
+                backgroundMusic.play().catch(e => console.error("Erro ao tentar tocar a música:", e));
+            }
+            
+            // Exibe a tela de Fim de Jogo (Morte ou Vitória)
+            function showGameOverScreen(isVictory) {
+                gameRunning = false; 
+                stopGameIntervals();
+                
+                backgroundMusic.pause();
+                backgroundMusic.currentTime = 0; // Reinicia a música para o menu
+
+                // Exibe a tela
+                gameCanvas.classList.remove('game-visible'); 
+                gameUIControls.classList.add('hidden'); 
+                gameOverScreen.classList.remove('hidden');
+                
+                const gameOverElement = document.getElementById('gameOverScreen');
+                const titleElement = gameOverElement.querySelector('.game-over-title'); 
+                
+                titleElement.style.color = '';
+                titleElement.style.textShadow = '';
+
+                if (isVictory) {
+                    titleElement.textContent = "VITÓRIA FINAL!";
+                    // Estilo Verde Neon para Vitória
+                    titleElement.style.color = '#39FF14'; 
+                    titleElement.style.textShadow = '0 0 5px #00FF00, 0 0 10px #00FF00';
+                    document.getElementById('restartButton').textContent = "JOGAR NOVAMENTE";
+                } else {
+                    // Estilo Vermelho para Game Over
+                    titleElement.textContent = "VOCÊ MORREU";
+                    document.getElementById('restartButton').textContent = "TENTAR NOVAMENTE";
+                }
+
+                // Atualiza a pontuação final
+                finalScoreDisplay.textContent = score;
+
+                // Tenta tocar a música de fundo novamente para o menu principal, se não for a vitória
+                if (!isVictory) {
+                    backgroundMusic.play().catch(e => {}); 
+                }
+            }
+
+            // Exibe a tela de Menu Principal
+            function showMainMenu() {
+                gameRunning = false;
+                stopGameIntervals();
+                
+                // Limpa a tela de máquina de escrever
+                clearTimeout(typeWriterTimeout);
+                historyText.innerHTML = "";
+                historyText.classList.remove('cursor-finished');
+                creditsText.innerHTML = "";
+                creditsText.classList.remove('cursor-finished');
+
+                // Esconde todas as telas de menu
+                gameOverScreen.classList.add('hidden');
+                phaseCompleteScreen.classList.add('hidden'); 
+                historyScreen.classList.add('hidden'); 
+                creditsScreen.classList.add('hidden'); 
+                gameUIControls.classList.add('hidden');
+                gameCanvas.classList.remove('game-visible'); 
+
+                // Exibe o Menu Principal
+                mainMenu.classList.remove('hidden');
+
+                // Toca a música
+                backgroundMusic.currentTime = 0; // Reinicia
+                backgroundMusic.play().catch(e => {}); 
+            }
+
+            // ... (Restante das funções de menu/botões) ...
+
+            // 6. TRATAMENTO DE EVENTOS
+
+            // Eventos do Menu Principal
+            startButton.addEventListener('click', () => {
+                startNewGame();
+            });
+
+            historyButton.addEventListener('click', () => {
+                mainMenu.classList.add('hidden');
+                historyScreen.classList.remove('hidden');
+                typeWriterTargetElement = historyText;
+                typeWriterContent = LORE_TEXT;
+                typeWriterIndex = 0;
+                typeWriterTargetElement.innerHTML = "";
+                typeWriterTimeout = setTimeout(typeWriter, TYPE_SPEED);
+            });
+
+            creditsButton.addEventListener('click', () => {
+                mainMenu.classList.add('hidden');
+                creditsScreen.classList.remove('hidden');
+                typeWriterTargetElement = creditsText;
+                typeWriterContent = CREDITS_TEXT_DIGITAVEL;
+                typeWriterIndex = 0;
+                typeWriterTargetElement.innerHTML = "";
+                typeWriterTimeout = setTimeout(typeWriter, TYPE_SPEED);
+            });
+
+            // Botões de Voltar
+            historyBack.addEventListener('click', showMainMenu);
+            creditsBack.addEventListener('click', showMainMenu);
+            homeButton.addEventListener('click', showMainMenu);
+            phaseMainMenuButton.addEventListener('click', showMainMenu);
+            mainMenuButton.addEventListener('click', showMainMenu);
+
+            // Botões de Reiniciar/Próxima Fase
+            restartButton.addEventListener('click', startNewGame);
+            nextPhaseButton.addEventListener('click', () => {
+                currentPhase++;
+                phaseScoreStart = score;
+                startGame();
+            });
+
+            // Evento de Clique no Canvas (Tiro)
+            gameCanvas.addEventListener('click', (event) => {
+                if (!gameRunning) return;
+
+                const rect = gameCanvas.getBoundingClientRect();
+                const clickX = event.clientX - rect.left;
+                const clickY = event.clientY - rect.top;
+
+                // Toca o som de tiro
+                if (shootSound.readyState >= 2) {
+                    const shootClone = shootSound.cloneNode(true);
+                    shootClone.volume = shootSound.volume;
+                    shootClone.play().catch(e => {}); 
+                }
+
+                // Cria o efeito visual de tiro (partícula)
+                particles.push(new Particle(clickX, clickY));
+
+                // Verifica colisão com zumbis (do mais próximo para o mais distante)
+                for (let i = entities.length - 1; i >= 0; i--) {
+                    const zombie = entities[i];
+                    const hitResult = zombie.isHit(clickX, clickY);
+                    
+                    if (hitResult === true) { // Morto
+                        score += zombie.points;
+                        break; 
+                    } else if (hitResult === 'HIT') {
+                        // Zumbi resistente, apenas atingido
+                        break;
+                    }
+                }
+            });
+
+
+            // 7. INICIALIZAÇÃO
+            initializeStars(); // Inicializa as estrelas do fundo
+            showMainMenu(); // Inicia mostrando o Menu Principal
+        });
+    </script>
+</body>
+</html>
